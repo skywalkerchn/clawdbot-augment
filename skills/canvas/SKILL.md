@@ -1,47 +1,35 @@
-# Canvas Skill
+---
+name: canvas
+description: "Use when displaying HTML content on connected Moltbot nodes (Mac, iOS, Android) via the canvas tool: present games, visualizations, or dashboards; navigate, snapshot, eval JavaScript, or hide canvas views on remote nodes."
+metadata: {"moltbot":{"emoji":"🖼️","requires":{"config":["canvasHost"]}}}
+---
 
-Display HTML content on connected Moltbot nodes (Mac app, iOS, Android).
+# Canvas
 
-## Overview
+Present web content on any connected Moltbot node's canvas view. Supports games, visualizations, dashboards, and interactive HTML demos across Mac, iOS, and Android.
 
-The canvas tool lets you present web content on any connected node's canvas view. Great for:
-- Displaying games, visualizations, dashboards
-- Showing generated HTML content
-- Interactive demos
-
-## How It Works
-
-### Architecture
+## Architecture
 
 ```
-┌─────────────────┐     ┌──────────────────┐     ┌─────────────┐
-│  Canvas Host    │────▶│   Node Bridge    │────▶│  Node App   │
-│  (HTTP Server)  │     │  (TCP Server)    │     │ (Mac/iOS/   │
-│  Port 18793     │     │  Port 18790      │     │  Android)   │
-└─────────────────┘     └──────────────────┘     └─────────────┘
+Canvas Host (HTTP :18793) → Node Bridge (TCP :18790) → Node App (WebView)
 ```
 
-1. **Canvas Host Server**: Serves static HTML/CSS/JS files from `canvasHost.root` directory
-2. **Node Bridge**: Communicates canvas URLs to connected nodes
-3. **Node Apps**: Render the content in a WebView
+- **Canvas Host**: serves static HTML/CSS/JS from `canvasHost.root`
+- **Node Bridge**: relays canvas URLs to connected nodes
+- **Node Apps**: render content in a WebView
 
-### Tailscale Integration
+## Workflow
 
-The canvas host server binds based on `gateway.bind` setting:
-
-| Bind Mode | Server Binds To | Canvas URL Uses |
-|-----------|-----------------|-----------------|
-| `loopback` | 127.0.0.1 | localhost (local only) |
-| `lan` | LAN interface | LAN IP address |
-| `tailnet` | Tailscale interface | Tailscale hostname |
-| `auto` | Best available | Tailscale > LAN > loopback |
-
-**Key insight:** The `canvasHostHostForBridge` is derived from `bridgeHost`. When bound to Tailscale, nodes receive URLs like:
-```
-http://<tailscale-hostname>:18793/__moltbot__/canvas/<file>.html
-```
-
-This is why localhost URLs don't work - the node receives the Tailscale hostname from the bridge!
+1. **Place HTML files** in the canvas root directory (default `~/clawd/canvas/`).
+2. **Determine canvas host URL** based on `gateway.bind` setting:
+   - `loopback` → `http://127.0.0.1:18793/__moltbot__/canvas/<file>.html`
+   - `lan`/`tailnet`/`auto` → `http://<hostname>:18793/__moltbot__/canvas/<file>.html`
+3. **Find connected nodes**: `moltbot nodes list` (look for Mac/iOS/Android with canvas capability).
+4. **Present content**: `canvas action:present node:<node-id> target:<full-url>`
+5. **Navigate, snapshot, or hide**:
+   - `canvas action:navigate node:<node-id> url:<new-url>`
+   - `canvas action:snapshot node:<node-id>`
+   - `canvas action:hide node:<node-id>`
 
 ## Actions
 
@@ -71,20 +59,35 @@ In `~/.clawdbot/moltbot.json`:
 }
 ```
 
-### Live Reload
+### Bind modes
 
-When `liveReload: true` (default), the canvas host:
-- Watches the root directory for changes (via chokidar)
-- Injects a WebSocket client into HTML files
-- Automatically reloads connected canvases when files change
+| Bind Mode | Server Binds To | Canvas URL Uses |
+|-----------|-----------------|-----------------|
+| `loopback` | 127.0.0.1 | localhost (local only) |
+| `lan` | LAN interface | LAN IP address |
+| `tailnet` | Tailscale interface | Tailscale hostname |
+| `auto` | Best available | Tailscale > LAN > loopback |
 
-Great for development!
+When bound to Tailscale, nodes receive URLs like `http://<tailscale-hostname>:18793/__moltbot__/canvas/<file>.html`. Localhost URLs will not work in that mode since the node resolves the Tailscale hostname from the bridge.
 
-## Workflow
+### Live reload
 
-### 1. Create HTML content
+When `liveReload: true` (default), the canvas host watches the root directory for changes, injects a WebSocket client into HTML files, and automatically reloads connected canvases when files change.
 
-Place files in the canvas root directory (default `~/clawd/canvas/`):
+## Examples
+
+### Present a game on a connected Mac node
+
+```bash
+moltbot nodes list
+# → mac-63599bc4-b54d-4392-9048-b97abd58343a (canvas: true)
+```
+
+```
+canvas action:present node:mac-63599bc4-b54d-4392-9048-b97abd58343a target:http://peters-mac-studio-1.sheep-coho.ts.net:18793/__moltbot__/canvas/snake.html
+```
+
+### Create and display custom HTML
 
 ```bash
 cat > ~/clawd/canvas/my-game.html << 'HTML'
@@ -98,92 +101,24 @@ cat > ~/clawd/canvas/my-game.html << 'HTML'
 HTML
 ```
 
-### 2. Find your canvas host URL
+Then present it: `canvas action:present node:<node-id> target:http://<host>:18793/__moltbot__/canvas/my-game.html`
 
-Check how your gateway is bound:
-```bash
-cat ~/.clawdbot/moltbot.json | jq '.gateway.bind'
-```
+### Find your Tailscale hostname
 
-Then construct the URL:
-- **loopback**: `http://127.0.0.1:18793/__moltbot__/canvas/<file>.html`
-- **lan/tailnet/auto**: `http://<hostname>:18793/__moltbot__/canvas/<file>.html`
-
-Find your Tailscale hostname:
 ```bash
 tailscale status --json | jq -r '.Self.DNSName' | sed 's/\.$//'
 ```
 
-### 3. Find connected nodes
-
-```bash
-moltbot nodes list
-```
-
-Look for Mac/iOS/Android nodes with canvas capability.
-
-### 4. Present content
-
-```
-canvas action:present node:<node-id> target:<full-url>
-```
-
-**Example:**
-```
-canvas action:present node:mac-63599bc4-b54d-4392-9048-b97abd58343a target:http://peters-mac-studio-1.sheep-coho.ts.net:18793/__moltbot__/canvas/snake.html
-```
-
-### 5. Navigate, snapshot, or hide
-
-```
-canvas action:navigate node:<node-id> url:<new-url>
-canvas action:snapshot node:<node-id>
-canvas action:hide node:<node-id>
-```
-
 ## Debugging
 
-### White screen / content not loading
+- **White screen**: URL mismatch between server bind and node expectation. Check `gateway.bind` in config, verify port with `lsof -i :18793`, test URL with `curl`.
+- **"node required" error**: always specify `node:<node-id>` parameter.
+- **"node not connected"**: node is offline — run `moltbot nodes list` to find online nodes.
+- **Content not updating**: verify `liveReload: true` in config and that the file is in the canvas root directory.
 
-**Cause:** URL mismatch between server bind and node expectation.
+## Notes
 
-**Debug steps:**
-1. Check server bind: `cat ~/.clawdbot/moltbot.json | jq '.gateway.bind'`
-2. Check what port canvas is on: `lsof -i :18793`
-3. Test URL directly: `curl http://<hostname>:18793/__moltbot__/canvas/<file>.html`
-
-**Solution:** Use the full hostname matching your bind mode, not localhost.
-
-### "node required" error
-
-Always specify `node:<node-id>` parameter.
-
-### "node not connected" error
-
-Node is offline. Use `moltbot nodes list` to find online nodes.
-
-### Content not updating
-
-If live reload isn't working:
-1. Check `liveReload: true` in config
-2. Ensure file is in the canvas root directory
-3. Check for watcher errors in logs
-
-## URL Path Structure
-
-The canvas host serves from `/__moltbot__/canvas/` prefix:
-
-```
-http://<host>:18793/__moltbot__/canvas/index.html  → ~/clawd/canvas/index.html
-http://<host>:18793/__moltbot__/canvas/games/snake.html → ~/clawd/canvas/games/snake.html
-```
-
-The `/__moltbot__/canvas/` prefix is defined by `CANVAS_HOST_PATH` constant.
-
-## Tips
-
-- Keep HTML self-contained (inline CSS/JS) for best results
-- Use the default index.html as a test page (has bridge diagnostics)
-- The canvas persists until you `hide` it or navigate away
-- Live reload makes development fast - just save and it updates!
-- A2UI JSON push is WIP - use HTML files for now
+- Keep HTML self-contained (inline CSS/JS) for best results.
+- The `/__moltbot__/canvas/` URL prefix is defined by `CANVAS_HOST_PATH` constant.
+- The canvas persists until you `hide` it or navigate away.
+- A2UI JSON push is WIP — use HTML files for now.
