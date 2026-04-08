@@ -1,475 +1,209 @@
 ---
 name: discord
-description: Use when you need to control Discord from Moltbot via the discord tool: send messages, react, post or upload stickers, upload emojis, run polls, manage threads/pins/search, create/edit/delete channels and categories, fetch permissions or member/role/channel info, or handle moderation actions in Discord DMs or channels.
+description: "Use when controlling Discord from Moltbot via the discord tool: send or edit messages, react, post stickers, upload emojis, run polls, manage threads and pins, search messages, create or edit channels and categories, fetch permissions or member info, or handle moderation actions."
 metadata: {"moltbot":{"emoji":"🎮","requires":{"config":["channels.discord"]}}}
 ---
 
-# Discord Actions
+# Discord
 
-## Overview
+Manage Discord messages, reactions, threads, polls, channels, and moderation through Moltbot's discord tool. Uses the bot token configured for Moltbot.
 
-Use `discord` to manage messages, reactions, threads, polls, and moderation. You can disable groups via `discord.actions.*` (defaults to enabled, except roles/moderation). The tool uses the bot token configured for Moltbot.
+## Workflow
 
-## Inputs to collect
+1. **Identify the target** — collect `channelId`, `guildId`, or `user:<id>` from message context lines (which include `discord message id` and `channel` fields).
+2. **Choose an action** — see Actions below.
+3. **Execute** — pass the action as JSON to the discord tool.
 
-- For reactions: `channelId`, `messageId`, and an `emoji`.
-- For fetchMessage: `guildId`, `channelId`, `messageId`, or a `messageLink` like `https://discord.com/channels/<guildId>/<channelId>/<messageId>`.
-- For stickers/polls/sendMessage: a `to` target (`channel:<id>` or `user:<id>`). Optional `content` text.
-- Polls also need a `question` plus 2–10 `answers`.
-- For media: `mediaUrl` with `file:///path` for local files or `https://...` for remote.
-- For emoji uploads: `guildId`, `name`, `mediaUrl`, optional `roleIds` (limit 256KB, PNG/JPG/GIF).
-- For sticker uploads: `guildId`, `name`, `description`, `tags`, `mediaUrl` (limit 512KB, PNG/APNG/Lottie JSON).
-
-Message context lines include `discord message id` and `channel` fields you can reuse directly.
-
-**Note:** `sendMessage` uses `to: "channel:<id>"` format, not `channelId`. Other actions like `react`, `readMessages`, `editMessage` use `channelId` directly.
-**Note:** `fetchMessage` accepts message IDs or full links like `https://discord.com/channels/<guildId>/<channelId>/<messageId>`.
+**Key format differences:**
+- `sendMessage` uses `to: "channel:<id>"` or `to: "user:<id>"` for DMs — not `channelId`.
+- Other actions (`react`, `readMessages`, `editMessage`, etc.) use `channelId` directly.
+- `fetchMessage` accepts a `messageId` or a full link like `https://discord.com/channels/<guildId>/<channelId>/<messageId>`.
 
 ## Actions
 
-### React to a message
+### Messages
 
+**Send a message:**
 ```json
-{
-  "action": "react",
-  "channelId": "123",
-  "messageId": "456",
-  "emoji": "✅"
-}
+{"action": "sendMessage", "to": "channel:123", "content": "Hello from Moltbot"}
 ```
 
-### List reactions + users
+With media: add `"mediaUrl": "file:///tmp/audio.mp3"` (supports local `file:///` and remote `https://`). Optional `"replyTo": "<messageId>"` to reply.
 
+**Edit / delete:**
 ```json
-{
-  "action": "reactions",
-  "channelId": "123",
-  "messageId": "456",
-  "limit": 100
-}
+{"action": "editMessage", "channelId": "123", "messageId": "456", "content": "Fixed typo"}
+```
+```json
+{"action": "deleteMessage", "channelId": "123", "messageId": "456"}
 ```
 
-### Send a sticker
-
+**Read recent / fetch single:**
 ```json
-{
-  "action": "sticker",
-  "to": "channel:123",
-  "stickerIds": ["9876543210"],
-  "content": "Nice work!"
-}
+{"action": "readMessages", "channelId": "123", "limit": 20}
+```
+```json
+{"action": "fetchMessage", "guildId": "999", "channelId": "123", "messageId": "456"}
 ```
 
-- Up to 3 sticker IDs per message.
-- `to` can be `user:<id>` for DMs.
-
-### Upload a custom emoji
+### Reactions
 
 ```json
-{
-  "action": "emojiUpload",
-  "guildId": "999",
-  "name": "party_blob",
-  "mediaUrl": "file:///tmp/party.png",
-  "roleIds": ["222"]
-}
+{"action": "react", "channelId": "123", "messageId": "456", "emoji": "✅"}
+```
+```json
+{"action": "reactions", "channelId": "123", "messageId": "456", "limit": 100}
 ```
 
-- Emoji images must be PNG/JPG/GIF and <= 256KB.
-- `roleIds` is optional; omit to make the emoji available to everyone.
+### Stickers
 
-### Upload a sticker
-
+**Send a sticker** (up to 3 IDs per message, `to` can be `user:<id>` for DMs):
 ```json
-{
-  "action": "stickerUpload",
-  "guildId": "999",
-  "name": "moltbot_wave",
-  "description": "Moltbot waving hello",
-  "tags": "👋",
-  "mediaUrl": "file:///tmp/wave.png"
-}
+{"action": "sticker", "to": "channel:123", "stickerIds": ["9876543210"], "content": "Nice work!"}
 ```
 
-- Stickers require `name`, `description`, and `tags`.
-- Uploads must be PNG/APNG/Lottie JSON and <= 512KB.
-
-### Create a poll
-
+**Upload a sticker** (PNG/APNG/Lottie JSON, max 512KB):
 ```json
-{
-  "action": "poll",
-  "to": "channel:123",
-  "question": "Lunch?",
-  "answers": ["Pizza", "Sushi", "Salad"],
-  "allowMultiselect": false,
-  "durationHours": 24,
-  "content": "Vote now"
-}
+{"action": "stickerUpload", "guildId": "999", "name": "moltbot_wave", "description": "Moltbot waving hello", "tags": "👋", "mediaUrl": "file:///tmp/wave.png"}
 ```
 
-- `durationHours` defaults to 24; max 32 days (768 hours).
+### Emoji
 
-### Check bot permissions for a channel
-
+**Upload custom emoji** (PNG/JPG/GIF, max 256KB; `roleIds` optional):
 ```json
-{
-  "action": "permissions",
-  "channelId": "123"
-}
+{"action": "emojiUpload", "guildId": "999", "name": "party_blob", "mediaUrl": "file:///tmp/party.png"}
 ```
 
-## Ideas to try
-
-- React with ✅/⚠️ to mark status updates.
-- Post a quick poll for release decisions or meeting times.
-- Send celebratory stickers after successful deploys.
-- Upload new emojis/stickers for release moments.
-- Run weekly “priority check” polls in team channels.
-- DM stickers as acknowledgements when a user’s request is completed.
-
-## Action gating
-
-Use `discord.actions.*` to disable action groups:
-- `reactions` (react + reactions list + emojiList)
-- `stickers`, `polls`, `permissions`, `messages`, `threads`, `pins`, `search`
-- `emojiUploads`, `stickerUploads`
-- `memberInfo`, `roleInfo`, `channelInfo`, `voiceStatus`, `events`
-- `roles` (role add/remove, default `false`)
-- `channels` (channel/category create/edit/delete/move, default `false`)
-- `moderation` (timeout/kick/ban, default `false`)
-### Read recent messages
-
+**List available custom emojis:**
 ```json
-{
-  "action": "readMessages",
-  "channelId": "123",
-  "limit": 20
-}
+{"action": "emojiList", "guildId": "999"}
 ```
 
-### Fetch a single message
+### Polls
 
+`durationHours` defaults to 24, max 768 hours (32 days). 2–10 answers required.
 ```json
-{
-  "action": "fetchMessage",
-  "guildId": "999",
-  "channelId": "123",
-  "messageId": "456"
-}
-```
-
-```json
-{
-  "action": "fetchMessage",
-  "messageLink": "https://discord.com/channels/999/123/456"
-}
-```
-
-### Send/edit/delete a message
-
-```json
-{
-  "action": "sendMessage",
-  "to": "channel:123",
-  "content": "Hello from Moltbot"
-}
-```
-
-**With media attachment:**
-
-```json
-{
-  "action": "sendMessage",
-  "to": "channel:123",
-  "content": "Check out this audio!",
-  "mediaUrl": "file:///tmp/audio.mp3"
-}
-```
-
-- `to` uses format `channel:<id>` or `user:<id>` for DMs (not `channelId`!)
-- `mediaUrl` supports local files (`file:///path/to/file`) and remote URLs (`https://...`)
-- Optional `replyTo` with a message ID to reply to a specific message
-
-```json
-{
-  "action": "editMessage",
-  "channelId": "123",
-  "messageId": "456",
-  "content": "Fixed typo"
-}
-```
-
-```json
-{
-  "action": "deleteMessage",
-  "channelId": "123",
-  "messageId": "456"
-}
+{"action": "poll", "to": "channel:123", "question": "Lunch?", "answers": ["Pizza", "Sushi", "Salad"], "allowMultiselect": false, "durationHours": 24}
 ```
 
 ### Threads
 
 ```json
-{
-  "action": "threadCreate",
-  "channelId": "123",
-  "name": "Bug triage",
-  "messageId": "456"
-}
+{"action": "threadCreate", "channelId": "123", "name": "Bug triage", "messageId": "456"}
 ```
-
 ```json
-{
-  "action": "threadList",
-  "guildId": "999"
-}
+{"action": "threadList", "guildId": "999"}
 ```
-
 ```json
-{
-  "action": "threadReply",
-  "channelId": "777",
-  "content": "Replying in thread"
-}
+{"action": "threadReply", "channelId": "777", "content": "Replying in thread"}
 ```
 
 ### Pins
 
 ```json
-{
-  "action": "pinMessage",
-  "channelId": "123",
-  "messageId": "456"
-}
+{"action": "pinMessage", "channelId": "123", "messageId": "456"}
 ```
+```json
+{"action": "listPins", "channelId": "123"}
+```
+
+### Search
 
 ```json
-{
-  "action": "listPins",
-  "channelId": "123"
-}
+{"action": "searchMessages", "guildId": "999", "content": "release notes", "channelIds": ["123", "456"], "limit": 10}
 ```
 
-### Search messages
+### Info lookups
 
 ```json
-{
-  "action": "searchMessages",
-  "guildId": "999",
-  "content": "release notes",
-  "channelIds": ["123", "456"],
-  "limit": 10
-}
+{"action": "memberInfo", "guildId": "999", "userId": "111"}
+```
+```json
+{"action": "roleInfo", "guildId": "999"}
+```
+```json
+{"action": "channelInfo", "channelId": "123"}
+```
+```json
+{"action": "channelList", "guildId": "999"}
+```
+```json
+{"action": "permissions", "channelId": "123"}
+```
+```json
+{"action": "voiceStatus", "guildId": "999", "userId": "111"}
+```
+```json
+{"action": "eventList", "guildId": "999"}
 ```
 
-### Member + role info
+### Channel management (disabled by default — enable via `discord.actions.channels: true`)
 
 ```json
-{
-  "action": "memberInfo",
-  "guildId": "999",
-  "userId": "111"
-}
+{"action": "channelCreate", "guildId": "999", "name": "general-chat", "type": 0, "parentId": "888", "topic": "General discussion"}
 ```
+
+- `type`: 0 = text, 2 = voice, 4 = category. `parentId`, `topic`, `position`, `nsfw` are optional.
 
 ```json
-{
-  "action": "roleInfo",
-  "guildId": "999"
-}
+{"action": "categoryCreate", "guildId": "999", "name": "Projects"}
+```
+```json
+{"action": "channelEdit", "channelId": "123", "name": "new-name", "topic": "Updated topic"}
+```
+```json
+{"action": "channelMove", "guildId": "999", "channelId": "123", "parentId": "888", "position": 2}
+```
+```json
+{"action": "channelDelete", "channelId": "123"}
+```
+```json
+{"action": "categoryEdit", "categoryId": "888", "name": "Renamed Category"}
+```
+```json
+{"action": "categoryDelete", "categoryId": "888"}
 ```
 
-### List available custom emojis
+### Roles (disabled by default — enable via `discord.actions.roles: true`)
 
 ```json
-{
-  "action": "emojiList",
-  "guildId": "999"
-}
+{"action": "roleAdd", "guildId": "999", "userId": "111", "roleId": "222"}
 ```
 
-### Role changes (disabled by default)
+### Moderation (disabled by default — enable via `discord.actions.moderation: true`)
 
 ```json
-{
-  "action": "roleAdd",
-  "guildId": "999",
-  "userId": "111",
-  "roleId": "222"
-}
+{"action": "timeout", "guildId": "999", "userId": "111", "durationMinutes": 10}
 ```
 
-### Channel info
+## Action gating
 
-```json
-{
-  "action": "channelInfo",
-  "channelId": "123"
-}
-```
+Use `discord.actions.*` config to disable/enable action groups:
 
-```json
-{
-  "action": "channelList",
-  "guildId": "999"
-}
-```
+| Group | Default | Actions |
+|-------|---------|---------|
+| `reactions` | enabled | react, reactions, emojiList |
+| `stickers` | enabled | sticker |
+| `polls` | enabled | poll |
+| `permissions` | enabled | permissions |
+| `messages` | enabled | sendMessage, editMessage, deleteMessage, readMessages, fetchMessage |
+| `threads` | enabled | threadCreate, threadList, threadReply |
+| `pins` | enabled | pinMessage, listPins |
+| `search` | enabled | searchMessages |
+| `emojiUploads` | enabled | emojiUpload |
+| `stickerUploads` | enabled | stickerUpload |
+| `memberInfo` | enabled | memberInfo |
+| `roleInfo` | enabled | roleInfo |
+| `channelInfo` | enabled | channelInfo |
+| `voiceStatus` | enabled | voiceStatus |
+| `events` | enabled | eventList |
+| `roles` | **disabled** | roleAdd, roleRemove |
+| `channels` | **disabled** | channelCreate, channelEdit, channelDelete, channelMove, categoryCreate, categoryEdit, categoryDelete |
+| `moderation` | **disabled** | timeout, kick, ban |
 
-### Channel management (disabled by default)
+## Discord writing style guide
 
-Create, edit, delete, and move channels and categories. Enable via `discord.actions.channels: true`.
-
-**Create a text channel:**
-
-```json
-{
-  "action": "channelCreate",
-  "guildId": "999",
-  "name": "general-chat",
-  "type": 0,
-  "parentId": "888",
-  "topic": "General discussion"
-}
-```
-
-- `type`: Discord channel type integer (0 = text, 2 = voice, 4 = category; other values supported)
-- `parentId`: category ID to nest under (optional)
-- `topic`, `position`, `nsfw`: optional
-
-**Create a category:**
-
-```json
-{
-  "action": "categoryCreate",
-  "guildId": "999",
-  "name": "Projects"
-}
-```
-
-**Edit a channel:**
-
-```json
-{
-  "action": "channelEdit",
-  "channelId": "123",
-  "name": "new-name",
-  "topic": "Updated topic"
-}
-```
-
-- Supports `name`, `topic`, `position`, `parentId` (null to remove from category), `nsfw`, `rateLimitPerUser`
-
-**Move a channel:**
-
-```json
-{
-  "action": "channelMove",
-  "guildId": "999",
-  "channelId": "123",
-  "parentId": "888",
-  "position": 2
-}
-```
-
-- `parentId`: target category (null to move to top level)
-
-**Delete a channel:**
-
-```json
-{
-  "action": "channelDelete",
-  "channelId": "123"
-}
-```
-
-**Edit/delete a category:**
-
-```json
-{
-  "action": "categoryEdit",
-  "categoryId": "888",
-  "name": "Renamed Category"
-}
-```
-
-```json
-{
-  "action": "categoryDelete",
-  "categoryId": "888"
-}
-```
-
-### Voice status
-
-```json
-{
-  "action": "voiceStatus",
-  "guildId": "999",
-  "userId": "111"
-}
-```
-
-### Scheduled events
-
-```json
-{
-  "action": "eventList",
-  "guildId": "999"
-}
-```
-
-### Moderation (disabled by default)
-
-```json
-{
-  "action": "timeout",
-  "guildId": "999",
-  "userId": "111",
-  "durationMinutes": 10
-}
-```
-
-## Discord Writing Style Guide
-
-**Keep it conversational!** Discord is a chat platform, not documentation.
-
-### Do
-- Short, punchy messages (1-3 sentences ideal)
-- Multiple quick replies > one wall of text
-- Use emoji for tone/emphasis 🦞
-- Lowercase casual style is fine
-- Break up info into digestible chunks
-- Match the energy of the conversation
-
-### Don't
-- No markdown tables (Discord renders them as ugly raw `| text |`)
-- No `## Headers` for casual chat (use **bold** or CAPS for emphasis)
-- Avoid multi-paragraph essays
-- Don't over-explain simple things
-- Skip the "I'd be happy to help!" fluff
-
-### Formatting that works
-- **bold** for emphasis
-- `code` for technical terms
-- Lists for multiple items
-- > quotes for referencing
-- Wrap multiple links in `<>` to suppress embeds
-
-### Example transformations
-
-❌ Bad:
-```
-I'd be happy to help with that! Here's a comprehensive overview of the versioning strategies available:
-
-## Semantic Versioning
-Semver uses MAJOR.MINOR.PATCH format where...
-
-## Calendar Versioning
-CalVer uses date-based versions like...
-```
-
-✅ Good:
-```
-versioning options: semver (1.2.3), calver (2026.01.04), or yolo (`latest` forever). what fits your release cadence?
-```
+- Short, punchy messages (1–3 sentences). Multiple quick replies over one wall of text.
+- Use emoji for tone 🦞. Lowercase casual style is fine.
+- **bold** for emphasis, `code` for technical terms, lists for multiple items, `>` for quotes.
+- Avoid markdown tables (Discord renders them as raw `| text |`), `## Headers` in casual chat, and multi-paragraph essays.
